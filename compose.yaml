@@ -1,0 +1,12 @@
+# Optional local MongoDB only. Do NOT run if another MongoDB already uses 27017.
+# Bound to loopback, no authentication: educational development only.
+services:
+  mongodb:
+    image: mongo:8.2
+    ports:
+      - '127.0.0.1:27017:27017'
+    volumes:
+      - chapterhouse-mongo:/data/db
+    restart: unless-stopped
+volumes:
+  chapterhouse-mongo:
