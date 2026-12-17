@@ -10,14 +10,15 @@
 
 ## Tool registry
 
-| Tool             | Arguments                                      | Reads                              | Mutates data? |
-| ---------------- | ---------------------------------------------- | ---------------------------------- | ------------- |
-| search_catalog   | optional query, genre, maxPrice USD, limit 1–4 | MongoDB books, sorted by rating    | No            |
-| get_book_details | id                                             | Current public book record         | No            |
-| compare_books    | ids, 2–4 catalog IDs                           | Public book records for comparison | No            |
-| shipping_policy  | empty object                                   | Fixed demo-store policy            | No            |
+| Tool                        | Arguments                                      | Reads                                                                                                  | Mutates data? |
+| --------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------- |
+| search_catalog              | optional query, genre, maxPrice USD, limit 1–4 | MongoDB books, sorted by rating                                                                        | No            |
+| get_book_details            | id                                             | Current public book record                                                                             | No            |
+| compare_books               | ids, 2–4 catalog IDs                           | Public book records for comparison                                                                     | No            |
+| get_reading_recommendations | optional limit 1–4                             | Current member’s paid purchase genres mapped to entitled catalog picks; popularity fallback for guests | No            |
+| shipping_policy             | empty object                                   | Fixed demo-store policy                                                                                | No            |
 
-JSON schemas are sent to Ollama. Zod independently validates every actual tool execution. Unknown tools/properties and out-of-range limits are rejected. The agent cannot place orders, mutate a cart, read guest/customer data, execute shell commands, retrieve arbitrary URLs, or install software. Visible “Add” buttons are separate reader-initiated API actions.
+JSON schemas are sent to Ollama. Zod independently validates every actual tool execution. Unknown tools/properties and out-of-range limits are rejected. The agent cannot place orders, mutate a cart, read raw guest/customer/order records, execute shell commands, retrieve arbitrary URLs, or install software. Visible “Add” buttons are separate reader-initiated API actions.
 
 ## Loop
 
@@ -62,3 +63,7 @@ Guided mode runs on Node/MongoDB without an external AI provider. Ollama mode se
 React renders responses as plain text; no model-provided HTML or Markdown is executed. Catalog text and model output are untrusted. Tool arguments are validated, and the tool surface is read-only, but prompt injection cannot be assumed solved. Natural-language responses can still make unsupported claims. Displayed catalog cards and server-calculated checkout totals remain authoritative.
 
 For a public service, add evaluated recommendation behavior, explicit consent for remote-model routing, cancellation/queueing, per-user quotas, better observability without raw sensitive chat logs, and a defined data retention/deletion policy.
+
+## v2 history and permission integration
+
+The HTTP request supplies the authenticated actor server-side, never from a caller-provided userId. Every search/detail/compare tool applies current catalog entitlements. The new read-only get_reading_recommendations tool derives genres from that member’s paid non-cancelled/non-returned purchases and returns entitled book suggestions and a generic explanation, not addresses, emails, order IDs or payment records. Guided mode recognizes purchase-history questions. This is distinct from merely carrying recent chat messages. No agent tool can place orders, confirm payments, cancel an order or change a balance.

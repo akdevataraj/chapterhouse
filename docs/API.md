@@ -1,127 +1,74 @@
-# REST API reference
+# Chapterhouse v2 API
 
-Base path: /api. JSON requests/responses. Browser requests use a signed guest cookie. Keep the same origin between requests. The Vite proxy and built site already do this.
+The executable OpenAPI contract is served at /api/openapi.json and the offline Swagger UI at /api-docs/. Base URL: http://127.0.0.1:4001/api.
 
-## Public catalog
+## Member
 
-| Method | Route      | Contract                                                                              |
-| ------ | ---------- | ------------------------------------------------------------------------------------- |
-| GET    | /health    | status, actual database connection state, configured AI provider, demo flag, currency |
-| GET    | /books     | books array and total                                                                 |
-| GET    | /books/:id | book object; stable slug, 404 if absent                                               |
+POST /auth/register (name, email, password of 10–128 characters); POST /auth/login; POST /auth/logout; GET /auth/me. Registration cannot set a role or entitlement. Login rotates cookies and adopts only the current guest bag/history. Passwords are scrypt-hashed; the random login token is stored hashed server-side. Cookies are signed, HTTP-only, SameSite=Lax and Secure in production.
 
-GET /books query parameters:
+GET/POST /addresses and PUT/DELETE /addresses/:id are member-owned. Addresses contain name, email, street address, city, five-digit US ZIP, optional country=US, label and isDefault. Maximum 10 per member.
 
-- q: string, at most 200 characters. Split into at most eight words; each must match title, author, tags, or description. Regex metacharacters are escaped.
-- genre: string, at most 50 characters; case-insensitive exact genre.
-- sort: featured (default), price-asc, price-desc, rating, title.
-- maxPrice: finite number from 0–1000, expressed in USD. Converted to cents on the server.
-- newOnly: true or false.
+GET /wallet returns the current member’s fictional wallet, gift/points balances and ledger. No real funding or withdrawal endpoint exists.
 
-Example:
+## Store/catalog
 
-    GET /api/books?genre=Philosophy&maxPrice=10&sort=price-asc
+GET /commerce/bootstrap: current member, active stores, catalogs with accessible flag, accessible publishers and simulation disclosure.
 
-Book fields: _id, title, author, genre, priceCents, originalPriceCents, rating, reviews, stock, pages, year, description, tags, format, featured, newArrival, coverColor, coverInk, coverStyle. Negative years denote BCE. Covers are local assets at /covers/:id.svg, not external image URLs.
+GET /books supports q, genre, sort, maxPrice, newOnly, storeId, catalogId and brand. Access is filtered on the server. GET /books/:id respects the same permissions. GET /brands; GET /catalogs; GET /books/:id/related (related, upsell and crossSell arrays); GET /books/:id/delivery?postalCode=10001&method=standard; GET /recommendations (source=order_history or popular).
 
-## Guest session, bag, and reading list
+GET /session; PUT /cart/:id with quantity 0–5 (zero removes); PUT /wishlist/:id with saved boolean. Maximum 20 distinct basket titles. Stored selections do not bypass current catalog permissions.
 
-| Method | Route         | Contract                                                                 |
-| ------ | ------------- | ------------------------------------------------------------------------ |
-| GET    | /session      | Create/resume guest; return hydrated bag, reading list, and money totals |
-| PUT    | /cart/:id     | Body: { "quantity": 0..5 }; zero removes the line                        |
-| PUT    | /wishlist/:id | Body: { "saved": true/false }; explicit/idempotent intent                |
+## Order and payment
 
-Session response example:
+POST /checkout/quote and POST /checkout/orders accept:
 
 ```json
 {
-  "cart": [
-    { "book": { "_id": "meditations", "title": "Meditations", "priceCents": 999 }, "quantity": 1 }
-  ],
-  "wishlist": [],
-  "subtotalCents": 999,
-  "shippingCents": 399,
-  "totalCents": 1398,
-  "freeShippingAtCents": 3500
+  "address": {
+    "name": "Demo Reader",
+    "email": "reader@example.com",
+    "address": "123 Storybook Lane",
+    "city": "Booktown",
+    "postalCode": "10001"
+  },
+  "shippingMethod": "standard",
+  "paymentMethod": "demo_card",
+  "couponCode": "READ10",
+  "points": 100
 }
 ```
 
-The book shown above is abbreviated. Every returned book includes the public catalog fields. Caller-supplied price fields are rejected, not trusted. Maximum five copies per title and 20 distinct cart titles. Inventory availability is checked when changing the bag and again during checkout. A bag does not reserve inventory.
+Signed-in readers may send addressId instead of address. shippingMethod is standard/express. paymentMethod is demo_card/demo_bank/wallet/gift_balance; balances require membership. The server owns all prices, discounts and stock checks. A points redemption is a one-cent-per-point discount bounded by the member’s balance and merchandise total.
 
-Cookie: chapterhouse_session, signed, HTTP-only, SameSite=Lax, path=/api, 30-day browser lifetime. Secure is enabled with NODE_ENV=production. A production reverse proxy must provide HTTPS. MongoDB session records have no automatic expiry in this demo.
+POST /checkout/orders requires Idempotency-Key UUID. It returns an awaiting_payment order and paymentIntentId, reserves stock/points for 20 minutes and does not claim payment success. It permits one pending order per bag. GET /account/orders triggers expired-hold reconciliation and lists up to 50 owned orders.
 
-## Demo orders
+GET /account/orders/:id returns payment, refund, shipment and return details. PATCH /account/orders/:id modifies only an unpaid order (items/quantities, address, shipping/payment choice, coupon/points); omitted settings are preserved and the order is repriced on the server.
 
-| Method | Route       | Contract                                                      |
-| ------ | ----------- | ------------------------------------------------------------- |
-| POST   | /orders     | Explicit checkout; requires Idempotency-Key UUID header       |
-| GET    | /orders     | Last 20 confirmed orders for current guest only               |
-| GET    | /orders/:id | One confirmed order belonging to current guest; otherwise 404 |
+POST /payments/:intentId/confirm with outcome=approved/declined explicitly invokes the local provider simulator. It checks order ownership. POST /payments/webhook accepts id, intentId, amountCents, currency=USD, outcome and requires X-Payment-Signature: the lowercase hexadecimal HMAC-SHA256 of the exact raw JSON bytes. PAYMENT_WEBHOOK_SECRET can be privately configured; otherwise a demo signing key is derived from SESSION_SECRET. Neither key is exposed to clients. Unique event IDs, amount matching and intent-state checks prevent duplicate normal-process effects. No real payment gateway is contacted.
 
-Request example (fictional details only):
+POST /account/orders/:id/buy-again revalidates current price/stock/entitlement. POST /account/orders/:id/cancel enforces the cancellation deadline and unshipped state, restores holds or creates one simulated refund. POST /account/orders/:id/returns takes a 5–500-character reason and requires delivery within the return window.
 
-```http
-POST /api/orders
-Content-Type: application/json
-Idempotency-Key: 15e1a660-aecb-4b4a-b95c-687d661b4b6e
-```
+GET /shipping/quote supports ZIP, method and storeId. GET /shipments/:id verifies order ownership. All carrier events are local simulation records.
 
-```json
-{
-  "name": "Demo Reader",
-  "email": "reader@example.com",
-  "address": "123 Storybook Lane",
-  "city": "Booktown",
-  "postalCode": "10001"
-}
-```
+## Administrator
 
-Validation: name 2–100 chars, valid email up to 254, address 5–200, city 2–80, postal code 3–16. Unexpected body fields are rejected. These are demonstration constraints, not international shipping-address validation.
+All /admin routes enforce the administrator role on the server. Create the first admin with npm run admin:create -- --email admin@chapterhouse.test; no default password is bundled.
 
-Response: HTTP 201 with { order }. The response includes the reference, snapshot line items, totals, customer details, status, and timestamps, but not sessionId or idempotencyKey. A confirmed retry with the same guest/key returns the same order and does not decrement stock again. A failed/processing key returns 409; refresh the bag before a new checkout attempt. Keep the same key when retrying an uncertain transport failure.
+- GET /admin/overview
+- POST /admin/stores; PUT /admin/stores/:id (name, description, active, policies)
+- POST /admin/catalogs; PUT /admin/catalogs/:id (storeId, name, public, active)
+- POST /admin/books; PUT /admin/books/:id (metadata, publisher/store/catalog, integer-cent price, stock, pages, publication year, original cover template)
+- PUT /admin/coupons/:code (percent, minimum subtotal, maximum discount, active, optional expiresAt)
+- PATCH /admin/members/:id (role, explicit catalog entitlements); the last admin cannot be demoted
+- POST /admin/shipments/:id/advance (shipped then delivered)
+- POST /admin/returns/:id/receive (receive parcel, refund/restock once)
 
-No payment, card number, email delivery, shipping provider, tax, or real fulfillment endpoint exists.
+Store policies: shippingCents, freeShippingCents, cancelHours (default/maximum 48) and returnDays (default 14). A populated catalog cannot be moved to a different store. Books must refer to a catalog belonging to their store. Cross-store mixed checkout is rejected.
 
-## Concierge
+## Legacy compatibility
 
-    POST /api/agent/chat
+POST /orders, GET /orders and GET /orders/:id remain deprecated v1 **quick demo** routes for existing clients/tests. They never represent a paid payment. The v2 UI uses /checkout/orders and the separate payment step. Legacy basket access is now entitlement-checked and member ownership is recorded.
 
-```json
-{
-  "message": "Recommend philosophy under $10",
-  "history": [{ "role": "user", "content": "I enjoy short reflective books" }]
-}
-```
+## Errors and protection
 
-- message: trimmed, 1–1000 characters.
-- history: optional, at most six entries; only user/assistant roles; each content at most 5000 characters.
-- No system/tool roles, target URLs, code, or additional request properties are accepted.
-
-Response fields:
-
-```json
-{
-  "text": "A few thoughtful places to start…",
-  "books": [],
-  "trace": [
-    {
-      "tool": "search_catalog",
-      "args": { "genre": "Philosophy", "maxPrice": 10, "limit": 4 },
-      "count": 2
-    }
-  ],
-  "mode": "guided"
-}
-```
-
-books contains actual public Book documents when found. mode is guided, ollama, or fallback. Ollama responses may include model; fallback responses include a user-visible notice. Chat history is supplied by the client and not stored in MongoDB.
-
-## Security and errors
-
-- Mutating requests with an Origin header must match the configured frontend or built-site origin. SameSite cookies add browser protection. Non-browser clients must manage their cookie jar.
-- API limit: 180 requests/IP/minute; concierge limit: 12/IP/minute; checkout limit: 8/IP/minute. These in-memory IP limits suit local development, not a multi-node public deployment.
-- Maximum JSON request body: 16 KiB.
-- Error response shape: { "error": "A safe user-facing message" }.
-- 400 validation/malformed JSON; 403 origin denied; 404 absent route/resource; 409 inventory/checkout conflict; 413 body too large; 429 rate limited; 500 unexpected failure.
-- Production stack traces are not returned. Logs currently contain only error messages, not checkout request bodies or full agent conversations.
+JSON body limit 16 KiB; strict schemas reject unexpected price/role fields. Mutating Origin headers are allowlisted. API, login, concierge and legacy-checkout request limits are configured. 400 invalid input, 401 sign-in/signature required, 403 role/origin denied, 404 missing/not-owned/not-entitled, 409 state/stock/balance/idempotency conflict, 413 too large, 429 rate limited. Public responses do not expose stack traces or password/token hashes.

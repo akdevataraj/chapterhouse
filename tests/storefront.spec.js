@@ -37,17 +37,22 @@ test('bag totals, quantity and MongoDB persistence', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('button', { name: 'Open book bag, 2 items' })).toBeVisible();
 });
-test('demo order requires consent and shows a saved receipt', async ({ page }) => {
+test('demo payment requires consent, a separate approval, and a saved receipt', async ({
+  page,
+}) => {
   await page.getByRole('button', { name: 'Add Meditations to bag', exact: true }).click();
   await page.getByRole('button', { name: 'Open book bag, 1 items' }).click();
   await page.getByRole('button', { name: 'Continue to demo checkout' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: /Place demo order/ })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /Review payment/ })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Use sample details' }).click();
   await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: /Place demo order/ }).click();
+  await expect(dialog.getByRole('button', { name: /Review payment/ })).toBeEnabled();
+  await dialog.getByRole('button', { name: /Review payment/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Approve demo payment' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Approve demo payment' }).click();
   await expect(page.getByRole('heading', { name: 'A new chapter, confirmed.' })).toBeVisible();
-  await expect(page.getByText(/CH-[A-F0-9]{8}/)).toBeVisible();
+  await expect(page.getByText(/CH-[a-f0-9-]{36}/)).toBeVisible();
 });
 test('concierge discloses guided mode, shows tools, and does not overflow', async ({ page }) => {
   const errors = [];
@@ -62,7 +67,11 @@ test('concierge discloses guided mode, shows tools, and does not overflow', asyn
   await expect(dialog.getByText('1 catalog tool used')).toBeVisible();
   await expect(dialog.locator('.agent-book')).toHaveCount(2);
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    )
     .toBe(true);
   expect(errors).toEqual([]);
 });

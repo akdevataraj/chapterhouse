@@ -1,46 +1,34 @@
-# Security and production boundaries
+# Security and production boundaries — v2
 
-This is an educational local demo, not a production-commerce security assurance.
+This is a local educational commerce simulator. Authentication/permissions/data ownership are implemented, but that is not a production-security certification. Do not use real card/customer information or attach live providers without additional engineering.
 
 ## Implemented
 
-- React escapes plain-text catalog/model responses; the UI does not execute model HTML.
-- All cart/order money comes from MongoDB, stored/calculated in integer USD cents.
-- Zod validates slugs, sizes, quantities, allowed history roles, checkout fields, and tool calls.
-- Unexpected fields are rejected on cart, wishlist, checkout, and agent requests.
-- Database regex search input is escaped and bounded. User JSON is not passed directly as a MongoDB query.
-- Guest sessions use random UUIDs in signed HTTP-only, SameSite=Lax cookies. Production mode adds Secure.
-- The setup script creates a fresh random 80-hex-character session secret. Secrets are excluded from the ZIP.
-- Production mode rejects the known default/example secret and secrets shorter than 32 characters.
-- Orders are always queried by both current guest session and order reference. Guest IDs and idempotency keys are omitted from order responses.
-- Mutating browser requests reject non-allowlisted Origin headers. Built/dev deployments use same-origin API access.
-- Helmet security headers and a production CSP; external scripts/fonts/images are not needed.
-- 16-KiB JSON body cap, per-IP API/agent/checkout request limits, safe public errors.
-- Per-guest in-process write lock, per-book conditional atomic stock decrement, reservation compensation, and unique checkout idempotency index.
-- AI tools are read-only, allowlisted, and independently validated. The model sees no guest/customer/order data through tools.
-- Express binds to loopback by default. The optional MongoDB compose port also binds only to loopback.
+- Native scrypt password hashing with unique salts; constant-time hash comparison; no plaintext passwords in MongoDB or API responses.
+- Random login tokens are SHA-256 hashed server-side. Signed HTTP-only SameSite=Lax cookies expire after seven days; Secure is enabled in production. Logout deletes that session and rotates the guest cookie. TTL cleanup complements explicit expiry checks.
+- Registration cannot choose role/entitlements. Admin endpoints enforce the role server-side; the final administrator cannot be demoted. Public/details/cart/tools apply current catalog entitlements.
+- Login adopts only the current secret guest session’s bag/history, reassigns ownership and removes old anonymous access. A member uses a separate private cart-session ID, not the public guest cookie ID. Logout cannot expose the previous member’s order history.
+- Addresses, wallets, orders, payments, shipments and returns have ownership checks. Model tools receive no raw customer/order records.
+- Server-owned integer-cent prices, coupon and points calculation, stock/point holds, conditional balance/stock decrements, single-process serialization, normal-process compensation and idempotency.
+- Payment intent state is separate from order state. Raw-byte HMAC, amount/currency validation and unique events protect the local webhook emulator. Repeat approvals/refunds/return receipt do not create extra normal-process financial effects.
+- Server enforces cancellation deadline and dispatch status, return delivery/window rules and legal shipment state transitions.
+- Zod strict request bodies, query/slug/quantity/size bounds, escaped search regex, 16-KiB JSON cap, origin allowlist, API/login/agent limits and safe errors.
+- React plain-text rendering, local original image assets, offline Swagger files with external initializer script, Helmet/CSP, and no advertising/analytics/CDN requirements.
+- The setup script generates a private session secret. No fixed admin password exists; explicit CLI bootstrap prints a generated password once and refuses to overwrite an account.
 
-## Known limitations / required before going public
+## Mandatory before any real commerce deployment
 
-1. **Identity:** guests are identified by a bearer cookie, not a verified account. Cookie theft grants that session’s access. Add authentication, authorization, CSRF tokens as appropriate, recovery, secure logout, and deliberate session expiry/rotation.
-2. **Crash consistency:** checkout is not a multi-document transaction on standalone MongoDB. Process/database/network failure can strand stock, processing orders, or an uncleared cart. In-process locks do not coordinate multiple Node instances. Use replica-set transactions, durable inventory reservations, crash reconciliation, and end-to-end idempotency.
-3. **Payment:** there is no payment integration. Use a reputable hosted checkout and verified, idempotent server webhooks. Never collect card data through this demo form.
-4. **PII:** fictional checkout data is stored in MongoDB. There is no automatic retention or user-accessible deletion/export workflow. Add consent, minimization, encryption/backup policies, retention/deletion/export, and jurisdiction-appropriate privacy review before storing real personal information.
-5. **Database:** default local MongoDB and compose have no application authentication. They must remain local. Add MongoDB auth/TLS, least-privileged users, network restrictions, validated backups, and monitored migrations.
-6. **Deployment:** use HTTPS, a properly configured reverse proxy, exact allowed origins, carefully configured proxy/IP trust, managed secrets, logging/redaction, monitoring, and a distributed rate limiter. Do not set permissive trust proxy simply to silence a warning.
-7. **Inventory/reviews:** stock, prices, ratings, discounts, and edition descriptions are fictional demo merchandising. No reader reviews or inventory integrations are collected.
-8. **LLM:** model text may hallucinate and prompt-injection resistance is not guaranteed. Tool cards and order totals are authoritative, but recommendation quality was not evaluated against a real model for this delivery. Restrict and audit model endpoints, resource usage, and privacy routing.
-9. **Operations:** add request timeouts/cancellation, reconciliation alerts, graceful failure testing, availability/error budgets, security scanning, accessibility audits, browser/device QA, and dependency update policies.
-10. **Business:** taxes, localization, currencies other than USD, returns, payment disputes, actual delivery, accessibility/legal requirements, edition rights, and customer support are not implemented.
+1. **Crash consistency:** writes span documents without a MongoDB multi-document transaction. A process/database/network failure between a balance/stock change and its ledger/order write can require reconciliation. In-process locks do not coordinate replicas. Add replica-set transactions, durable reservation/refund state machines, an outbox/queue, background expiry and reconciliation before real payments or multiple instances.
+2. **Providers:** there is no live/sandbox external gateway or carrier adapter. Demo card/bank confirmation is intentionally reader-triggered; it is not proof of bank authorization. Wallet/gift credits and refunds are fictional. Replace the adapter boundary with a verified provider integration, secrets management, signed provider-specific webhooks, disputes/refund reconciliation and operational monitoring. Never collect raw card data here.
+3. **Account security:** add email verification, password recovery, stronger policy as needed, MFA/admin protection, session/device management, credential-stuffing monitoring, CSRF tokens where appropriate and a reviewed account lifecycle. Current rate limits are in-memory/IP-based, not distributed.
+4. **PII/privacy:** fictional addresses/emails are stored. There is no production retention/deletion/export/consent process. Add minimization, access/audit controls, encryption/backup policies, legal/privacy review and secure operational logs. Keep .env private.
+5. **Infrastructure:** local MongoDB/compose default to loopback development without an app-authenticated database user. Use auth/TLS, least privilege, private networking, hardened HTTPS/reverse proxy, correctly reviewed proxy trust, backups and restore tests.
+6. **Business policies:** US ZIP-only estimates ignore holidays and real inventory/carrier cutoff constraints. Taxes, international shipping, partial returns/refunds, loyalty earning/expiry, real wallet funding/withdrawals, store settlement and legal/customer-support processes are not implemented.
+7. **Model trust:** optional Ollama text can hallucinate; prompt injection is not solved. Tools are validated/read-only/entitlement-aware, but real-model quality/latency and public-service data routing need evaluation. Only point the model URL at a trusted endpoint.
+8. **Assurance:** complete live-browser/mobile/accessibility/load/penetration/crash testing and provider end-to-end validation. A clean dependency audit or passing automated suite is not proof of application security.
 
-## Local data and secrets
+## Tests and data preservation
 
-- Default app database: chapterhouse_demo. The seed script never deletes existing application data.
-- API tests create a unique chapterhouse_test_* database and verify that exact name before dropping it. They do not drop chapterhouse_demo.
-- Optional browser tests use chapterhouse_e2e, isolated from the application’s normal database.
-- Keep .env and database files private. They are not distributed in the ZIP.
-- Changing SESSION_SECRET makes existing guest cookies invalid. Rotating it does not delete database records.
+Production/demo data is not deleted by seeding. API suites use guarded unique chapterhouse_test_* and chapterhouse_commerce_test_* databases; optional browser tests use chapterhouse_e2e. Administrator bootstrap refuses to modify existing accounts. The ZIP excludes .env, .git, node_modules, database/build/test artifacts and logs.
 
-## Dependency check
-
-See VERIFICATION.md for the actual audit result and date. A clean package audit is only a point-in-time advisory check; it is not proof that the application or every dependency is secure.
+The normal v2 storefront uses the separate checkout/payment lifecycle. Deprecated v1 /orders quick-demo APIs remain available for compatibility, are entitlement-checked, and never count as paid history. Remove them before a real deployment rather than presenting them as a payment flow.

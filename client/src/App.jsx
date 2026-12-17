@@ -27,6 +27,15 @@ import {
   SuccessDialog,
 } from './Overlays.jsx';
 import Concierge from './Concierge.jsx';
+import {
+  CommerceBar,
+  Recommendations,
+  ProductExtras,
+  AccountDialog,
+  CommerceCheckout,
+  CommerceOrders,
+  AdminDialog,
+} from './Commerce.jsx';
 const genres = [
   'All books',
   'Fiction',
@@ -60,6 +69,22 @@ export default function App() {
     [busy, setBusy] = useState(''),
     [toast, setToast] = useState(null),
     [provider, setProvider] = useState('guided');
+  const [commerce, setCommerce] = useState(null),
+    [commerceTick, setCommerceTick] = useState(0),
+    [commerceView, setCommerceView] = useState(null),
+    [commerceFilters, setCommerceFilters] = useState({ storeId: '', catalogId: '', brand: '' });
+  async function refreshCommerce() {
+    try {
+      const data = await api('/commerce/bootstrap');
+      setCommerce(data);
+      setCommerceTick((n) => n + 1);
+    } catch {
+      /* Compatibility with older API deployments: original storefront remains available. */
+    }
+  }
+  async function refreshAll() {
+    await Promise.all([load(), refreshCommerce()]);
+  }
   const searchRef = useRef();
   const toastTimer = useRef();
   async function load() {
@@ -81,12 +106,12 @@ export default function App() {
     }
   }
   useEffect(() => {
-    load();
+    load().then(refreshCommerce);
     return () => clearTimeout(toastTimer.current);
   }, []);
   useEffect(() => {
     setLimit(8);
-  }, [q, genre, sort, view]);
+  }, [q, genre, sort, view, commerceFilters]);
   function notify(text, error = false) {
     clearTimeout(toastTimer.current);
     setToast({ text, error });
@@ -133,6 +158,7 @@ export default function App() {
     }
   }
   function shelves({ selectedGenre = 'All books', selectedView = 'all', focus = false } = {}) {
+    setCommerceFilters({ storeId: '', catalogId: '', brand: '' });
     setGenre(selectedGenre);
     setView(selectedView);
     setQ('');
@@ -146,6 +172,9 @@ export default function App() {
     let result = books.filter(
       (b) =>
         (genre === 'All books' || b.genre === genre) &&
+        (!commerceFilters.storeId || b.storeId === commerceFilters.storeId) &&
+        (!commerceFilters.catalogId || b.catalogId === commerceFilters.catalogId) &&
+        (!commerceFilters.brand || b.publisher === commerceFilters.brand) &&
         (view !== 'saved' || session.wishlist.some((s) => s._id === b._id)) &&
         (view !== 'new' || b.newArrival) &&
         (!q.trim() ||
@@ -162,7 +191,7 @@ export default function App() {
     if (sort === 'rating') result.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
     if (sort === 'title') result.sort((a, b) => a.title.localeCompare(b.title));
     return result;
-  }, [books, genre, view, session.wishlist, q, sort]);
+  }, [books, genre, view, session.wishlist, q, sort, commerceFilters]);
   const selectBook = (b) => setOverlay({ type: 'book', book: b });
   return (
     <>
@@ -171,7 +200,7 @@ export default function App() {
           <Leaf size={13} /> A little less scrolling. A little more reading.
         </span>
         <span>
-          Free shipping on orders $35+ <ArrowUpRight size={13} />
+          Shipping quoted before you pay <ArrowUpRight size={13} />
         </span>
       </div>
       <header className="header">
@@ -251,6 +280,17 @@ export default function App() {
           </div>
         </div>
       </header>
+      {commerce && (
+        <CommerceBar
+          data={commerce}
+          filters={commerceFilters}
+          onFilters={setCommerceFilters}
+          onAccount={() => setCommerceView('account')}
+          onOrders={() => setOverlay({ type: 'orders' })}
+          onAdmin={() => setCommerceView('admin')}
+          onChanged={refreshAll}
+        />
+      )}
       <main>
         <section className="hero">
           <div className="hero-inner">
@@ -349,9 +389,10 @@ export default function App() {
           </div>
           <div>
             <Truck size={21} />
-            <span>Free shipping over $35</span>
+            <span>Clear delivery estimates</span>
           </div>
         </section>
+        {commerce && <Recommendations revision={commerceTick} onBook={selectBook} onAdd={add} />}
         <section className="catalog-section section-wrap" id="shelves">
           <div className="section-heading">
             <div>
@@ -668,6 +709,7 @@ export default function App() {
       {overlay?.type === 'book' && (
         <BookDialog
           book={overlay.book}
+          extra={commerce ? <ProductExtras book={overlay.book} onBook={selectBook} /> : null}
           saved={savedIds.has(overlay.book._id)}
           onClose={() => setOverlay(null)}
           add={add}
@@ -685,25 +727,57 @@ export default function App() {
           onBrowse={() => shelves()}
         />
       )}
-      {overlay?.type === 'checkout' && (
-        <CheckoutDialog
-          session={session}
-          onClose={() => setOverlay({ type: 'cart' })}
-          onSuccess={async (order) => {
-            setOverlay({ type: 'success', order });
-            try {
-              setSession(await api('/session'));
-              setBooks((await api('/books')).books);
-            } catch {
-              notify('Order saved. Refresh the page to update your bag.', true);
-            }
-          }}
-        />
-      )}
+      {overlay?.type === 'checkout' &&
+        (commerce ? (
+          <CommerceCheckout
+            session={session}
+            member={commerce.member}
+            onClose={() => setOverlay({ type: 'cart' })}
+            onOrders={() => setOverlay({ type: 'orders' })}
+            onChanged={refreshAll}
+            onSuccess={async (order) => {
+              setOverlay({ type: 'success', order });
+              await refreshAll();
+            }}
+          />
+        ) : (
+          <CheckoutDialog
+            session={session}
+            onClose={() => setOverlay({ type: 'cart' })}
+            onSuccess={async (order) => {
+              setOverlay({ type: 'success', order });
+              try {
+                setSession(await api('/session'));
+                setBooks((await api('/books')).books);
+              } catch {
+                notify('Order saved. Refresh the page to update your bag.', true);
+              }
+            }}
+          />
+        ))}
       {overlay?.type === 'success' && (
         <SuccessDialog order={overlay.order} onClose={() => setOverlay(null)} />
       )}
-      {overlay?.type === 'orders' && <OrdersDialog onClose={() => setOverlay(null)} />}
+      {overlay?.type === 'orders' &&
+        (commerce ? (
+          <CommerceOrders
+            onClose={() => setOverlay(null)}
+            onChanged={refreshAll}
+            onBag={() => setOverlay({ type: 'cart' })}
+          />
+        ) : (
+          <OrdersDialog onClose={() => setOverlay(null)} />
+        ))}
+      {commerceView === 'account' && (
+        <AccountDialog
+          member={commerce?.member}
+          onClose={() => setCommerceView(null)}
+          onChanged={refreshAll}
+        />
+      )}
+      {commerceView === 'admin' && commerce?.member?.role === 'admin' && (
+        <AdminDialog onClose={() => setCommerceView(null)} onChanged={refreshAll} />
+      )}
       {['about', 'shipping', 'privacy', 'collections'].includes(overlay?.type) && (
         <InfoDialog type={overlay.type} onClose={() => setOverlay(null)} shelves={shelves} />
       )}

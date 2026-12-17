@@ -59,7 +59,7 @@ export function Modal({ title, eyebrow, children, onClose, className = '' }) {
     </dialog>
   );
 }
-export function BookDialog({ book, saved, onClose, add, toggleSave, busy }) {
+export function BookDialog({ book, saved, onClose, add, toggleSave, busy, extra }) {
   return (
     <Modal
       title="A closer look"
@@ -126,16 +126,17 @@ export function BookDialog({ book, saved, onClose, add, toggleSave, busy }) {
             </button>
           </div>
           <span className="subtle-note">
-            <Truck size={15} /> Free shipping when your book subtotal reaches $35.
+            <Truck size={15} /> Final delivery cost and date are shown at checkout.
           </span>
         </div>
       </div>
+      {extra}
     </Modal>
   );
 }
 export function CartDialog({ session, onClose, updateCart, busy, onCheckout, onBrowse }) {
   const count = session.cart.reduce((n, i) => n + i.quantity, 0);
-  const remaining = Math.max(0, 3500 - session.subtotalCents);
+  const remaining = Math.max(0, (session.freeShippingAtCents || 3500) - session.subtotalCents);
   return (
     <Modal
       title={'Your book bag (' + count + ')'}
@@ -162,7 +163,15 @@ export function CartDialog({ session, onClose, updateCart, busy, onCheckout, onB
                 : 'Your books are coming with free shipping.'}
             </span>
             <div>
-              <i style={{ width: Math.min(100, (session.subtotalCents / 3500) * 100) + '%' }} />
+              <i
+                style={{
+                  width:
+                    Math.min(
+                      100,
+                      (session.subtotalCents / (session.freeShippingAtCents || 3500)) * 100,
+                    ) + '%',
+                }}
+              />
             </div>
           </div>
           <div className="cart-items">
@@ -210,7 +219,7 @@ export function CartDialog({ session, onClose, updateCart, busy, onCheckout, onB
               <strong>{usd(session.subtotalCents)}</strong>
             </div>
             <div>
-              <span>Shipping</span>
+              <span>Shipping estimate</span>
               <span>{session.shippingCents ? usd(session.shippingCents) : 'On us'}</span>
             </div>
             <div className="total-row">
@@ -221,7 +230,7 @@ export function CartDialog({ session, onClose, updateCart, busy, onCheckout, onB
               Continue to demo checkout <ArrowRight size={17} />
             </button>
             <p className="checkout-note">
-              <ShieldCheck size={14} /> Demo only. No payment details. No real shipment.
+              <ShieldCheck size={14} /> Demo only. Final ZIP/service shipping is quoted at checkout.
             </p>
             <button className="text-button continue-browsing" onClick={onBrowse}>
               Keep exploring the shelves
@@ -415,6 +424,22 @@ export function SuccessDialog({ order, onClose }) {
             <span>{usd(i.priceCents * i.quantity)}</span>
           </div>
         ))}
+        {order.discountCents > 0 && (
+          <div>
+            <span>Coupon saving</span>
+            <span>−{usd(order.discountCents)}</span>
+          </div>
+        )}
+        {order.pointsUsed > 0 && (
+          <div>
+            <span>Gift points redeemed</span>
+            <span>−{usd(order.pointsUsed)}</span>
+          </div>
+        )}
+        <div>
+          <span>Shipping</span>
+          <span>{usd(order.shippingCents || 0)}</span>
+        </div>
         <div className="total-row">
           <strong>Demo total</strong>
           <strong>{usd(order.totalCents)}</strong>

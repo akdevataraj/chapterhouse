@@ -1,3 +1,7 @@
+import { commerceRouter } from './commerce/router.js';
+import { resolveMember } from './commerce/auth.js';
+import { accessibleBook } from './commerce/catalog.js';
+import { mountSwagger } from './commerce/openapi.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -64,7 +68,14 @@ export function createApp({ testing = false } = {}) {
       return res.status(403).json({ error: 'This request origin is not allowed.' });
     next();
   });
-  app.use(express.json({ limit: '16kb' }));
+  app.use(
+    express.json({
+      limit: '16kb',
+      verify(req, res, buffer) {
+        req.rawBody = Buffer.from(buffer);
+      },
+    }),
+  );
   app.use(cookieParser(config.sessionSecret));
   if (!testing)
     app.use(
@@ -86,6 +97,8 @@ export function createApp({ testing = false } = {}) {
       currency: 'USD',
     }),
   );
+  mountSwagger(app);
+  app.use('/api', resolveMember);
   app.get('/api/books', async (req, res) => {
     const query = z
       .object({
@@ -94,14 +107,21 @@ export function createApp({ testing = false } = {}) {
         sort: z.enum(['featured', 'price-asc', 'price-desc', 'rating', 'title']).optional(),
         maxPrice: z.coerce.number().min(0).max(1000).optional(),
         newOnly: z.enum(['true', 'false']).optional(),
+        storeId: z.string().max(100).optional(),
+        catalogId: z.string().max(100).optional(),
+        brand: z.string().max(100).optional(),
       })
       .parse(req.query);
-    const books = await findBooks({ ...query, newOnly: query.newOnly === 'true' });
+    const books = await findBooks({
+      ...query,
+      newOnly: query.newOnly === 'true',
+      member: req.member,
+    });
     res.json({ books, total: books.length });
   });
   app.get('/api/books/:id', async (req, res) => {
     const id = slug.parse(req.params.id);
-    const book = await Book.findById(id).lean();
+    const book = await accessibleBook(id, req.member);
     if (!book) throw new ApiError(404, 'This book is not in our collection.');
     res.json({ book });
   });
@@ -123,11 +143,13 @@ export function createApp({ testing = false } = {}) {
       { $setOnInsert: { cart: [], wishlist: [] } },
       { upsert: true },
     );
-    req.sessionId = id;
+    req.guestSessionId = id;
+    req.sessionId = req.member?.cartSessionId || id;
     next();
   });
+  app.use('/api', commerceRouter({ testing }));
   app.get('/api/session', async (req, res) =>
-    res.json(await hydrateSession(await GuestSession.findById(req.sessionId))),
+    res.json(await hydrateSession(await GuestSession.findById(req.sessionId), req.member)),
   );
   app.put('/api/cart/:id', async (req, res) => {
     const bookId = slug.parse(req.params.id);
@@ -136,7 +158,8 @@ export function createApp({ testing = false } = {}) {
       .strict()
       .parse(req.body);
     const data = await sessionLock(req.sessionId, async () => {
-      const book = await Book.findById(bookId);
+      const book =
+        quantity === 0 ? await Book.findById(bookId) : await accessibleBook(bookId, req.member);
       if (!book) throw new ApiError(404, 'Book not found.');
       if (quantity > book.stock) throw new ApiError(409, 'There are not enough copies available.');
       const session = await GuestSession.findById(req.sessionId);
@@ -151,14 +174,15 @@ export function createApp({ testing = false } = {}) {
         session.cart.push({ bookId, quantity });
       }
       await session.save();
-      return hydrateSession(session);
+      return hydrateSession(session, req.member);
     });
     res.json(data);
   });
   app.put('/api/wishlist/:id', async (req, res) => {
     const bookId = slug.parse(req.params.id);
     const { saved } = z.object({ saved: z.boolean() }).strict().parse(req.body);
-    if (!(await Book.exists({ _id: bookId }))) throw new ApiError(404, 'Book not found.');
+    if (!(saved ? await accessibleBook(bookId, req.member) : await Book.exists({ _id: bookId })))
+      throw new ApiError(404, 'Book not found.');
     const data = await sessionLock(req.sessionId, async () => {
       const session = await GuestSession.findById(req.sessionId);
       session.wishlist = session.wishlist.filter((id) => id !== bookId);
@@ -180,7 +204,12 @@ export function createApp({ testing = false } = {}) {
   app.post('/api/orders', checkoutLimiter, async (req, res) => {
     const customer = checkoutSchema.parse(req.body);
     const key = z.uuid().parse(req.get('Idempotency-Key'));
-    const order = await checkout(req.sessionId, customer, key);
+    const currentCart = await GuestSession.findById(req.sessionId);
+    for (const line of currentCart.cart)
+      if (!(await accessibleBook(line.bookId, req.member)))
+        throw new ApiError(404, 'A book is no longer accessible to this membership.');
+    const order = await checkout(req.sessionId, customer, key, req.member);
+    if (req.member) await Order.updateOne({ _id: order._id }, { $set: { userId: req.member._id } });
     res.status(201).json({ order: publicOrder(order) });
   });
   app.get('/api/orders', async (req, res) => {
@@ -223,7 +252,7 @@ export function createApp({ testing = false } = {}) {
       })
       .strict()
       .parse(req.body);
-    res.json(await conciergeReply(body.message, body.history || []));
+    res.json(await conciergeReply(body.message, body.history || [], { member: req.member }));
   });
   app.use('/api', (req, res) => res.status(404).json({ error: 'API route not found.' }));
   const dist = fileURLToPath(new URL('../../client/dist/', import.meta.url));
@@ -241,6 +270,8 @@ export function createApp({ testing = false } = {}) {
   );
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (error.code === 11000)
+      return res.status(409).json({ error: 'A record with this identifier already exists.' });
     if (error instanceof z.ZodError)
       return res.status(400).json({
         error: error.issues.map((i) => (i.path.join('.') || 'Input') + ': ' + i.message).join('; '),

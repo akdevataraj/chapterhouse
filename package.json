@@ -1,6 +1,6 @@
 {
   "name": "chapterhouse",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "A considered MERN bookstore with an optional local AI book concierge",
   "type": "module",
@@ -21,7 +21,8 @@
     "test:all": "npm test && npm run test:e2e",
     "setup": "node scripts/setup.js",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "admin:create": "node server/src/create-admin.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",

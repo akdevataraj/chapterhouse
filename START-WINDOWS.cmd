@@ -17,7 +17,7 @@ call npm.cmd run build
 if errorlevel 1 goto failed
 echo.
 echo Make sure MongoDB is running.
-echo Open Google Chrome to http://127.0.0.1:4000 once the server says it is ready.
+echo Open Google Chrome to http://127.0.0.1:4001 once the server says it is ready.
 echo Press Ctrl+C in this window to stop Chapterhouse.
 echo.
 call npm.cmd start

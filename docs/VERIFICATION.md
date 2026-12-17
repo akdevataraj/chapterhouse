@@ -1,49 +1,37 @@
-# Verification record
+# Chapterhouse v2 verification record
 
-Project: Chapterhouse MERN bookstore
+Date: December 16, 2026 (Asia/Calcutta).
 
-Date: November 26, 2026 (Asia/Calcutta)
+## Executed successfully
 
-## Confirmed execution
+- Node.js 22.21.1 / npm on Windows, with the already-running local MongoDB service.
+- npm test: **77 passed, zero failed** — 26 original API/agent tests + 31 new domain/lifecycle integration tests + 7 original React tests + 11 new commerce/root-integration React tests + 2 SVG asset checks.
+- npm run build: React/Vite production bundle generated successfully.
+- Runtime dependency audit (npm audit --omit=dev): zero known runtime advisories at the time of this check; not a security guarantee.
+- All API suites connect to uniquely named local test databases and verify exact names before cleanup. Normal chapterhouse_demo orders, stock and accounts are not deleted by those tests.
 
-- Node.js 22.21.1 and npm 10.9.4 on Windows.
-- Connected to the already-running local MongoDB service.
-- Non-destructive seed inserted/confirmed 24 catalog books.
-- Vite production build completed successfully (React + local SVG assets).
-- Express started and served the built website and API on http://127.0.0.1:4000.
-- **26/26 API/database/agent tests passed**, using an actual, isolated MongoDB database.
-- **7/7 React component tests and 2/2 SVG asset tests passed** in jsdom (a simulated DOM, not Chrome): 35 tests total including the API suite.
-- npm audit --omit=dev reported **zero known runtime dependency vulnerabilities** at the time of the check. This does not audit application logic or prove future safety.
+## Added domain/lifecycle coverage
 
-## API/database tests
+Registration and password secrecy; role escalation rejection; login/logout/revoked sessions; guest bag/history adoption and old-cookie isolation; cross-browser account persistence; catalog entitlements in details/cart/tools; publisher filtering; related/upsell/cross-sell; regional weekday ETA; address CRUD and ownership; server pricing/coupon/points math; pending holds; approved/declined payments; wallet and gift debits; insufficient balance; raw-byte HMAC signature, amount checks and webhook replay; idempotent refunds; 48-hour boundary and post-dispatch cancellation denial; delivered-order returns, return-window denial and exactly-once receipt/refund; fresh-price buy-again; unpaid order modification; hold expiry; concurrent checkout keys; store/catalog/book/coupon CRUD; admin entitlements and final-admin protection; cross-customer order/payment/shipment isolation; actual Swagger routes/spec; cross-origin rejection.
 
-Health/database state; non-destructive seed; genre/budget/sort filters; multiword/literal-regex search; missing titles/invalid filters; signed HTTP-only cookies; bag persistence; server-owned cents totals; rejection of forged prices and invalid quantities; removal; wishlist persistence/idempotence; guest isolation; exact shipping threshold; confirmed orders/stock decrement/empty bag; concurrent idempotent checkout; invalid/empty checkout; guest-scoped orders; reservation compensation; origin rejection; malformed/oversized JSON; budget-constrained guided search; compare/policy tools; follow-up budgets; tool allowlist/schema validation; forbidden history roles/input caps; mocked Ollama tool-call protocol; explicit offline fallback.
+## Added React coverage (simulated DOM)
 
-## React component tests
+Member/store/catalog/brand navigation; explicit logout; registration without a role field; wallet/points display; address editing; related products and ZIP estimates; saved-address/payment/coupon/point selection; consent before pending checkout; explicit demo payment approval; history buy-again/cancel; unpaid modification; delivered return request; store-policy editor; administrator shipment/return actions; history-recommendation shelf; and root storefront integration with the new checkout (rather than the old quick-demo form).
 
-Storefront/initial eight titles; genre/multiword search; saved reading list; book details/bag/quantity interaction; demo consent/sample checkout/success receipt; mode disclosure/tool traces/catalog cards; API-failure recovery UI.
+## Browser preview
 
-These tests exercise React event handlers, rendered DOM, and mocked API interactions. Backend persistence/authorization is covered separately by the real-MongoDB tests.
+A live in-app-browser preview verified the built homepage, public catalog, member/catalog/brand navigation and recommendation shelf. It exposed a small overflow in the original header at a narrow embedded viewport; a scoped responsive fix was added and rechecked. This is a limited storefront preview, not a full Chrome/mobile checkout/administrator E2E audit.
 
-## SVG asset checks
+## Not established by these tests
 
-Verified one original local cover for each of the 24 catalog titles; parsed all 24 covers, the favicon, and the architecture diagram as XML; checked that they do not reference remote images. The validation caught and corrected a duplicate SVG opacity attribute before packaging.
+- jsdom component tests are not a physical Chrome/mobile/accessibility audit.
+- No real card/bank transfer, wallet funding, live/sandbox external payment provider, refund settlement or carrier booking was performed. These adapters are local simulators.
+- A real Ollama model was not downloaded or evaluated; protocol orchestration is tested using mocks and the actual read-only catalog/history tools are tested separately.
+- No multi-node, process-crash, database-failure recovery, load, penetration, regulatory or production-deployment validation is claimed.
 
-## Browser limitation: not verified
+## Optional browser tests
 
-A request was made to open and verify the site in the user’s installed Chrome. The available browser tool did not expose a Chrome browser connector. Selecting the native Chrome window was then stopped by the computer-use safety layer because it could not verify whether the current browser URL was allowed.
-
-That restriction was **not bypassed**. No successful visible Chrome navigation, live-browser interaction, screenshot inspection, mobile-browser rendering, physical-device test, or browser accessibility audit is claimed. The server is available for the user to open manually in Chrome at the local address above.
-
-Optional Playwright tests for desktop/mobile Chrome are included for the recipient, but **were not executed during this delivery**. They test catalog search/sort/load-more, wishlist persistence, bag persistence/totals, demo checkout, concierge tool cards, and an overflow assertion. Use npm run test:e2e after ensuring Chrome and MongoDB are available. These optional tests use port 4100 and chapterhouse_e2e, not the default app database.
-
-## Local-AI limitation: not verified against a real model
-
-A real Ollama model was not installed, downloaded, or executed. The tool registry uses the real catalog, and orchestration/fallback behavior is covered by protocol mocks. Real-model compatibility, recommendation quality, latency, hardware use, and prompt-injection resistance remain unverified.
-
-## Other limitations
-
-No real payment, email, delivery, taxes, production load/concurrency/crash testing, replica-set transaction validation, penetration test, account system, or deployment is claimed. Read SECURITY.md before adapting the demo for real users.
+Playwright source is provided for desktop/mobile Chrome, but its execution is separate from the counts above. Its web server uses port 4100 and a separate chapterhouse_e2e database. Installed Chrome and MongoDB are required. Do not point tests at production.
 
 ## Reproduce
 
@@ -53,10 +41,4 @@ No real payment, email, delivery, taxes, production load/concurrency/crash testi
     npm run build
     npm start
 
-In Chrome, open http://127.0.0.1:4000 manually. Optional browser tests:
-
-    npm run test:e2e
-
-## ZIP contents
-
-Includes source, original assets, documentation, license, tests, scripts, compose file, and package-lock.json. Excludes .env, node_modules, database data, logs, client/dist, and test/browser caches. The recipient restores dependencies and builds from the included sources.
+Open http://127.0.0.1:4001 and http://127.0.0.1:4001/api-docs/. Create an administrator explicitly with npm run admin:create -- --email admin@chapterhouse.test; keep the generated password private.

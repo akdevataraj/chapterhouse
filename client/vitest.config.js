@@ -6,7 +6,7 @@ export default defineConfig({
     environment: 'jsdom',
     pool: 'threads',
     maxWorkers: 1,
-    isolate: false,
+    isolate: true,
     fileParallelism: false,
     globals: true,
     setupFiles: ['./src/test/setup.js'],

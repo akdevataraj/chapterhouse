@@ -1,166 +1,93 @@
-# Chapterhouse · Your next chapter starts here
+# Chapterhouse v2 — complete local MERN commerce demo
 
-A complete, runnable **MongoDB + Express + React + Node.js (MERN)** educational bookstore with an editorial design and a tool-using book concierge. No paid API key is required.
+MongoDB + Express + React + Node.js bookstore implementing the customer journeys and six business domains in the supplied online-store diagrams.
 
-> **Demo only:** checkout saves an order in MongoDB. There is no real payment, email, fulfillment, tax calculation, or physical shipment. Use fictional checkout details. Prices, stock, discounts, and ratings are illustrative.
+> **Simulation boundary:** payments, wallet/gift balances, refunds and shipping/carrier events are fictional local services. No money, real card details, email or parcels are collected/sent. Use fictional personal details. This is not a production shop or a live payment/carrier integration.
 
-## What is included
+## Start on Windows (port 4001)
 
-- Responsive React storefront with 24 classic titles and 24 original, local SVG covers.
-- Genre filters, multiword title/author/tag search, sort controls, and load-more pagination.
-- Book detail dialogs, persistent guest shopping bag, quantity controls, and reading-list favorites.
-- Server-priced checkout, stock checks, free-shipping threshold, idempotency keys, and guest-scoped order history.
-- A book concierge with visible tool-use traces and clickable catalog results.
-- **Guided mode (default):** deterministic, rule-based catalog planning. Clearly labeled; it is **not an LLM**.
-- **Optional local AI:** a real Ollama tool-calling loop with an allowlisted catalog tool registry, validated arguments, step limits, and transparent fallback.
-- MongoDB models, non-destructive catalog seeding, input validation, signed HTTP-only guest cookies, origin checks, rate limits, and security headers.
-- Architecture, API, AI-agent, security, resources/license, and verification documentation.
-- API/database integration tests, simulated-DOM React component tests, and optional Chrome E2E test code.
-
-## Quick start
-
-### Requirements
-
-1. **Node.js 22.12+** (tested with Node 22.21.1) and npm.
-2. **MongoDB Community** running locally on port 27017, or a MongoDB connection URI you control.
-3. Google Chrome (or another modern browser).
-
-MongoDB is required: this project uses the actual database, not an in-memory JSON substitute. MongoDB Community is free/source-available under SSPL, not an OSI-approved open-source license. See docs/OPEN-RESOURCES.md.
-
-### Windows: easiest route
-
-Extract the ZIP to a reasonably short local path, for example C:\Projects\chapterhouse. Start your existing MongoDB service. Double-click **START-WINDOWS.cmd**. It installs dependencies if needed, creates a private .env, builds the site, and starts the server. Follow its printed address in Chrome.
-
-Or run these commands in PowerShell from the extracted project folder:
+Requirements: Node.js 22.12+, npm and a running local MongoDB. Extract the ZIP to a short path such as C:\Projects\chapterhouse.
 
     npm.cmd ci
     npm.cmd run setup
     npm.cmd run build
     npm.cmd start
 
-Then open **http://127.0.0.1:4000** in Google Chrome.
+Open http://127.0.0.1:4001. Keep the terminal open. Ctrl+C stops it. START-WINDOWS.cmd also performs setup/build/start. On macOS/Linux omit the .cmd suffix.
 
-On macOS/Linux, use the same commands without the .cmd suffix:
+The existing .env is preserved. If upgrading an older copy, set PORT=4001 in the root .env. The default database is chapterhouse_demo on localhost:27017. No existing books, stock, orders or members are deleted by seeding; the new publisher/store/catalog metadata is backfilled once.
 
-    npm ci
-    npm run setup
-    npm run build
-    npm start
+### Swagger
 
-The first start inserts the catalog only if missing. Existing stock, orders, sessions, and wishlist data are preserved. Keep the server terminal open; Ctrl+C stops it.
+- UI: http://127.0.0.1:4001/api-docs/
+- OpenAPI JSON: http://127.0.0.1:4001/api/openapi.json
 
-### Configure MongoDB
+Swagger assets are installed locally, not loaded from a CDN. Sign in through its Auth endpoint to use the browser’s HTTP-only login cookie. Administrator operations require an administrator role; the Swagger “Authorize” control does not grant a role.
 
-Edit the root .env created by npm run setup:
+### Create an administrator
 
-    MONGODB_URI=mongodb://127.0.0.1:27017/chapterhouse_demo
+    npm.cmd run admin:create -- --email admin@chapterhouse.test
 
-If you do not have MongoDB installed but already have Docker, use the optional local-only compose.yaml:
+The command creates an administrator and prints a fresh random password once. Store it privately and sign in with the Account button. It refuses to overwrite an existing account or reset a password. There are **no hard-coded admin passwords** in the repository/ZIP. ADMIN_EMAIL and ADMIN_PASSWORD environment variables may be supplied privately if desired. Normal registration always creates a customer, never an administrator.
 
-    docker compose up -d mongodb
+## Demonstrate every journey
 
-Do not run this alongside an existing MongoDB instance using port 27017. The compose file is a development convenience, not a hardened deployment.
+1. Register a customer using Account. The guest bag and orders are adopted; sign-out rotates the guest session and invalidates that login.
+2. Browse categories, stores, catalogs and Brand / publisher. Members unlock the Reading Room (Frankenstein); administrators can manage entitlements.
+3. Open a book to inspect related books, higher-priced alternatives and cross-sell suggestions. Enter a five-digit US ZIP code for a tentative weekday delivery date.
+4. Save addresses in Account. Inspect the fictional wallet, gift balance, points and balance ledger.
+5. Add books, check out, choose a saved/manual address, standard/express delivery and payment option. Try coupon READ10 on a subtotal of at least $10. Redeem available points.
+6. Accept the simulation notice, review the payment, then approve or decline it explicitly. A new order is unpaid until approval; declined payments release stock/points. No real payment is attempted.
+7. Open Orders & tracking. Buy again; modify an unpaid order; cancel an eligible unshipped order within 48 hours. Wallet/gift credit, points and stock are restored on the corresponding demo refund.
+8. Sign in as administrator → Store administration. Create/edit stores, policies, catalogs, books, coupons and member permissions. Under Fulfillment dispatch a paid order, then mark it delivered.
+9. As the customer, request a return for the delivered order. As administrator, receive the return to complete refund/restock and update the return shipment.
+10. After a paid purchase, view the personalized reading-history shelf or ask the concierge for suggestions from purchase history. Another customer cannot access this customer’s orders or history.
 
-### Development with hot reload
+## Implemented domains
+
+- **Member:** guest/registered sessions, scrypt password hashing, server-side token expiry/logout, customer/admin roles, catalog entitlements, saved addresses.
+- **Store:** administrator store/catalog creation and editing, active flags and shipping/cancellation/return policies.
+- **Catalog:** search/category/publisher filters, entitled access, details, related/upsell/cross-sell and paid-history recommendations.
+- **Order:** unpaid create/modify, idempotent checkout, history, buy-again, 48-hour cancellation, delivered-order returns.
+- **Payment — local simulator:** demo card/bank/wallet/gift options, points/coupons, payment intents, raw-body HMAC events, replay protection, declines, refunds and balance ledgers.
+- **Shipping — local simulator:** US ZIP/service rates, weekday estimates, outbound/return shipment records, administrator fulfillment and return receipt.
+
+See docs/REQUIREMENTS.md for the full comparison, exact policies and limitations. “Implemented — demo” is not a claim of live-provider integration.
+
+## Development and tests
 
     npm run dev
 
-- React / Vite: http://127.0.0.1:5173
-- Express API: http://127.0.0.1:4000/api/health
-- Vite proxies /api requests to Express, so guest cookies stay first-party.
+Vite uses http://127.0.0.1:5173 and proxies /api to port 4001. Use 127.0.0.1 consistently rather than switching to localhost; browser cookies are hostname-scoped. Set CLIENT_ORIGIN if changing the frontend origin.
 
-Keep using the same hostname and port for your saved guest session. Do not switch between localhost and 127.0.0.1. Restart the server after changing .env.
+    npm test
+    npm run build
+    npm run format:check
 
-## Try the project
+API suites use uniquely named local test databases and guard their exact names before cleanup. They do not delete chapterhouse_demo. The optional Playwright code uses port 4100 and chapterhouse_e2e. Real Chrome execution, real model quality and real-provider integration are not established by simulated-DOM/API tests. See docs/VERIFICATION.md for what was actually run.
 
-1. Browse the shelves. Try Fiction, Mystery, or Philosophy.
-2. Search “Jane Austen” and sort by price.
-3. Open a book, save it to your reading list, and add it to your bag.
-4. Refresh the page. Bag and reading-list data persist in MongoDB via your guest cookie.
-5. Ask the concierge “A philosophy book under $10” or “Compare Meditations and The Art of War”. Expand its tool trace.
-6. Open the bag. Add enough books for the $35 free-shipping threshold.
-7. Go to demo checkout, choose “Use sample details,” and explicitly accept the demo checkbox.
-8. Place the demo order. Check “Your demo orders” in the footer.
+## Optional local AI
 
-## Enable optional local AI (Ollama)
-
-You do not need this to run the store. For actual LLM-based planning, install Ollama separately and use a tool-capable model that fits your machine. A suggested starter is qwen3:8b; review the model’s license and hardware requirements before downloading it.
+Guided mode is deterministic and clearly labeled, not an LLM. Install Ollama separately, choose a compatible tool-capable model and review its license/hardware needs. Example:
 
     ollama pull qwen3:8b
 
-Ensure the Ollama server is listening locally (the desktop app commonly manages it; otherwise run ollama serve). Set these values in .env and restart Node:
+Set AI_PROVIDER=ollama, OLLAMA_BASE_URL=http://127.0.0.1:11434, and OLLAMA_MODEL=qwen3:8b in .env and restart Node. Tools are read-only and membership-aware. The history tool returns recommendations derived from the signed-in member’s paid purchase genres, not order/customer records. Unavailable/invalid local-model responses fall back transparently to guided mode. No paid AI API is required.
 
-    AI_PROVIDER=ollama
-    OLLAMA_BASE_URL=http://127.0.0.1:11434
-    OLLAMA_MODEL=qwen3:8b
+## Layout
 
-The server sends chat messages and relevant catalog data to that configured endpoint. No external paid AI provider is required. If the model is unavailable or cannot complete a tool-grounded answer, the UI explicitly says it is using guided fallback. Real-model performance depends on the model and your hardware. The supplied automated tests mock Ollama protocol responses; a real model was not downloaded or verified for this delivery.
+- client/src/App.jsx — original storefront with commerce integration.
+- client/src/Commerce.jsx and commerce.css — customer/member/admin journeys.
+- server/src/commerce — member, catalog, store, order, payment and shipping modules and OpenAPI.
+- server/src/models.js — original book/session/order models, extended in place.
+- server/test/commerce.test.js — domain and lifecycle integration tests.
+- client/src/Commerce.test.jsx — customer/admin and root integration tests.
+- docs/ARCHITECTURE.md, REQUIREMENTS.md, API.md, SECURITY.md, VERIFICATION.md — design, scope and evidence.
 
-Read docs/AI-AGENT.md for tool contracts, guardrails, privacy, and limitations.
+## Important boundaries
 
-## Commands
+Run one Node process. In-process serialization, conditional stock checks, compensating actions, ledgers and idempotency protect normal demo flows; they are **not** a substitute for replica-set transactions, durable recovery/queues and payment-provider reconciliation after process/database failure. Expired holds reconcile on service use, not via a background worker.
 
-| Command          | Purpose                                                           |
-| ---------------- | ----------------------------------------------------------------- |
-| npm run setup    | Create a private .env if missing; never overwrite an existing one |
-| npm run dev      | Run React + Express with hot reload                               |
-| npm run build    | Build the React production bundle                                 |
-| npm start        | Serve Express + the built React website on port 4000              |
-| npm run seed     | Insert missing catalog records; preserve existing data            |
-| npm test         | Run actual-MongoDB API tests and simulated-DOM React tests        |
-| npm run test:e2e | Build and run optional Playwright tests using installed Chrome    |
-| npm run test:all | Run unit/integration/component tests plus optional Chrome tests   |
+The demo has no password recovery/email verification/MFA, real payment/carrier adapter, tax calculation, partial returns/refunds, international shipping, loyalty earning schedule or production privacy retention/deletion workflow. Authentication is implemented but not a claim of a completed security audit. Never use real customer or payment information.
 
-API tests use a uniquely named chapterhouse_test_* database and delete only that guarded test database afterward. TEST_MONGODB_URI can point to a separate MongoDB test host; the test suite always replaces the database name. Optional browser tests use a separate chapterhouse_e2e database on the local MongoDB server and a server on port 4100. Do not point test configuration at production.
-
-## Architecture and source map
-
-    chapterhouse/
-    ├── client/                 React storefront, dialogs, concierge, CSS
-    │   ├── public/covers/      24 original SVG cover assets
-    │   └── src/                App, UI components, API client, component tests
-    ├── server/
-    │   ├── src/agent/          Read-only tools + guided/Ollama orchestration
-    │   ├── src/models.js       Book, GuestSession, Order schemas
-    │   ├── src/services.js     Search, money, inventory, checkout
-    │   ├── src/app.js          Validated REST API + static hosting
-    │   └── test/               MongoDB/API/agent integration tests
-    ├── scripts/setup.js        Safe local configuration bootstrap
-    ├── tests/                  Optional Chrome E2E tests
-    ├── docs/                   Architecture, API, AI, security, resources, QA
-    ├── .env.example            Documented settings; no real secrets
-    ├── compose.yaml            Optional local MongoDB
-    ├── START-WINDOWS.cmd       Windows quick start
-    └── package-lock.json       Reproducible dependency versions
-
-- **docs/ARCHITECTURE.md** — system diagram, data model, flows, and design choices.
-- **docs/architecture.svg** — standalone visual architecture diagram.
-- **docs/API.md** — all routes, validation, cookie and checkout contracts.
-- **docs/AI-AGENT.md** — real vs guided modes, tools, guardrails, and setup.
-- **docs/SECURITY.md** — demo boundaries and production-readiness checklist.
-- **docs/OPEN-RESOURCES.md** — resources, third-party licenses, and provenance.
-- **docs/VERIFICATION.md** — what was actually tested and what was not.
-
-## Troubleshooting
-
-**MongoDB connection refused / selection timed out:** start MongoDB, verify its port, or edit MONGODB_URI. The app fails clearly rather than silently switching databases.
-
-**Port 4000 is occupied:** stop the previous Chapterhouse terminal, or choose a different PORT. For Vite development, update the proxy target in client/vite.config.js to match. If opening the built site on a different origin, also update CLIENT_ORIGIN.
-
-**“This request origin is not allowed”:** use the documented 127.0.0.1 URLs or set CLIENT_ORIGIN to your exact frontend origin and restart. Changing the hostname also changes browser cookie scope.
-
-**PowerShell script execution policy blocks npm:** use npm.cmd as shown above. No policy change is needed.
-
-**Blank page / API-only 404:** run npm run build before npm start. For development, visit Vite on port 5173, not an unbuilt backend.
-
-**AI is labeled guided:** this is intentional without Ollama. Set AI_PROVIDER=ollama and ensure the configured model is available to enable actual local AI.
-
-**An order is missing after clearing cookies:** guest orders are scoped to the original signed cookie. This demo has no account recovery. Do not use it as a real order system.
-
-**Windows path-length problems:** extract to a short path such as C:\Projects\chapterhouse before npm ci.
-
-## Distribution and license
-
-This ZIP contains all application source, assets, docs, tests, and the dependency lockfile. node_modules, .env, local database files, logs, and build/test caches are intentionally excluded. Run npm ci to restore dependencies. The app needs Internet access for initial dependency/model downloads, then the default store uses only local assets and services.
-
-Original application source, cover artwork, and catalog copy are MIT-licensed. Third-party libraries and MongoDB/model resources keep their own licenses. No full book text or third-party cover image is redistributed. See LICENSE and docs/OPEN-RESOURCES.md.
+The ZIP excludes .env, node_modules, database files, build output and test caches. Restore with npm ci. Application code and original covers/copy are MIT; upstream packages keep their licenses. MongoDB Community is SSPL/source-available, not OSI-approved open source. See docs/OPEN-RESOURCES.md.

@@ -69,3 +69,7 @@ Testing Library:        https://testing-library.com/
 ```
 
 These links identify upstream resources; they are not a claim that an external service is bundled, configured, licensed for every deployment, or was live-tested during this delivery. Review upstream notices for your intended use. The runtime dependency audit and local execution results are recorded separately.
+
+## v2 addition
+
+Swagger UI Dist provides the self-hosted interactive API explorer (Apache-2.0 upstream license). Runtime assets remain in the installed npm package with its notices; no CDN is required. Native node:crypto supplies password hashing and HMAC support. New demo credit and carrier services are original application code, not financial or shipping-provider SDKs.

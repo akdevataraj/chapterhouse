@@ -23,5 +23,5 @@ try {
   console.log('Created .env with a fresh private session secret.');
 }
 console.log(
-  'Start MongoDB, then run npm run build and npm start. Open http://127.0.0.1:4000 in Chrome.',
+  'Start MongoDB, then run npm run build and npm start. Open http://127.0.0.1:4001 in Chrome.',
 );

@@ -1,3 +1,4 @@
+import { accessFilter, recommendations } from '../commerce/catalog.js';
 import { z } from 'zod';
 import { Book } from '../models.js';
 import { findBooks } from '../services.js';
@@ -76,7 +77,27 @@ export const toolDefinitions = [
     },
   },
 ];
-export async function executeTool(name, args) {
+toolDefinitions.push({
+  type: 'function',
+  function: {
+    name: 'get_reading_recommendations',
+    description:
+      'Read recommendations based on the signed-in reader’s paid purchase genres. Never exposes orders or personal data. Popularity fallback for guests.',
+    parameters: {
+      type: 'object',
+      properties: { limit: { type: 'integer', minimum: 1, maximum: 4 } },
+      additionalProperties: false,
+    },
+  },
+});
+export async function executeTool(name, args, context = {}) {
+  if (name === 'get_reading_recommendations') {
+    const { limit } = z
+      .object({ limit: z.number().int().min(1).max(4).optional() })
+      .strict()
+      .parse(args);
+    return recommendations(context.member, limit || 4);
+  }
   if (name === 'search_catalog') {
     const p = searchSchema.parse(args);
     return {
@@ -86,6 +107,7 @@ export async function executeTool(name, args) {
         maxPrice: p.maxPrice,
         limit: p.limit || 4,
         sort: 'rating',
+        member: context.member,
       }),
     };
   }
@@ -94,14 +116,16 @@ export async function executeTool(name, args) {
       .object({ id: z.string().max(100) })
       .strict()
       .parse(args);
-    return { books: await Book.find({ _id: id }).lean() };
+    return { books: await Book.find({ _id: id, ...(await accessFilter(context.member)) }).lean() };
   }
   if (name === 'compare_books') {
     const { ids } = z
       .object({ ids: z.array(z.string().max(100)).min(2).max(4) })
       .strict()
       .parse(args);
-    return { books: await Book.find({ _id: { $in: ids } }).lean() };
+    return {
+      books: await Book.find({ _id: { $in: ids }, ...(await accessFilter(context.member)) }).lean(),
+    };
   }
   if (name === 'shipping_policy') {
     z.object({}).strict().parse(args);

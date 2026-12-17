@@ -1,3 +1,5 @@
+import { Store } from './commerce/models.js';
+import { accessFilter } from './commerce/catalog.js';
 import { Book, GuestSession, Order } from './models.js';
 import { randomUUID } from 'node:crypto';
 export class ApiError extends Error {
@@ -20,17 +22,32 @@ export function moneyTotals(cart) {
     freeShippingAtCents: 3500,
   };
 }
-export async function hydrateSession(session) {
+export async function hydrateSession(session, member) {
   const ids = [...new Set([...session.cart.map((i) => i.bookId), ...session.wishlist])];
-  const books = await Book.find({ _id: { $in: ids } }).lean();
+  const books = await Book.find({ _id: { $in: ids }, ...(await accessFilter(member)) }).lean();
   const byId = new Map(books.map((b) => [b._id, b]));
   const cart = session.cart
     .filter((i) => byId.has(i.bookId))
     .map((i) => ({ book: byId.get(i.bookId), quantity: i.quantity }));
+  const preview = moneyTotals(cart);
+  const storeIds = [...new Set(cart.map((line) => line.book.storeId || 'chapterhouse'))];
+  if (storeIds.length === 1) {
+    const store = await Store.findById(storeIds[0]).lean();
+    if (store) {
+      preview.freeShippingAtCents = store.policies.freeShippingCents;
+      preview.shippingCents =
+        preview.subtotalCents === 0 || preview.subtotalCents >= preview.freeShippingAtCents
+          ? 0
+          : store.policies.shippingCents;
+      preview.totalCents = preview.subtotalCents + preview.shippingCents;
+    }
+  }
   return {
     cart,
     wishlist: session.wishlist.filter((id) => byId.has(id)).map((id) => byId.get(id)),
-    ...moneyTotals(cart),
+    ...preview,
+    shippingIsEstimate: true,
+    mixedStores: storeIds.length > 1,
   };
 }
 export async function findBooks({
@@ -40,8 +57,15 @@ export async function findBooks({
   maxPrice,
   limit = 100,
   newOnly = false,
+  member,
+  storeId,
+  catalogId,
+  brand,
 } = {}) {
-  const filter = {};
+  const filter = await accessFilter(member);
+  if (storeId) filter.storeId = storeId;
+  if (catalogId) filter.catalogId = catalogId;
+  if (brand) filter.publisher = brand;
   if (q.trim())
     filter.$and = q
       .trim()
@@ -85,7 +109,7 @@ export async function sessionLock(id, fn) {
     if (locks.get(id) === tail) locks.delete(id);
   }
 }
-export async function checkout(sessionId, customer, idempotencyKey) {
+export async function checkout(sessionId, customer, idempotencyKey, member) {
   return sessionLock(sessionId, async () => {
     const existing = await Order.findOne({ sessionId, idempotencyKey }).lean();
     if (existing) {
@@ -96,7 +120,7 @@ export async function checkout(sessionId, customer, idempotencyKey) {
       );
     }
     const session = await GuestSession.findById(sessionId);
-    const hydrated = await hydrateSession(session);
+    const hydrated = await hydrateSession(session, member);
     if (!hydrated.cart.length) throw new ApiError(400, 'Your book bag is empty.');
     const order = await Order.create({
       _id: 'CH-' + randomUUID().slice(0, 8).toUpperCase(),
@@ -135,6 +159,7 @@ export async function checkout(sessionId, customer, idempotencyKey) {
       throw error;
     }
     // Persist confirmation before clearing cart; duplicate requests return the same order.
+    order.stockReserved = true;
     order.status = 'confirmed';
     await order.save();
     session.cart = [];

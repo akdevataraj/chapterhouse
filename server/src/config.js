@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 export const config = {
-  port: Number(process.env.PORT || 4000),
+  port: Number(process.env.PORT || 4001),
   host: process.env.HOST || '127.0.0.1',
   mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/chapterhouse_demo',
   sessionSecret: process.env.SESSION_SECRET || 'chapterhouse-development-only-secret-change-me',
@@ -10,6 +10,7 @@ export const config = {
   aiProvider: process.env.AI_PROVIDER || 'guided',
   ollamaUrl: process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434',
   ollamaModel: process.env.OLLAMA_MODEL || 'qwen3:8b',
+  paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET,
   production: process.env.NODE_ENV === 'production',
 };
 if (

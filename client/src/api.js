@@ -16,4 +16,4 @@ export async function api(path, options = {}) {
 }
 export const usd = (cents) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
-export const cover = (book) => '/covers/' + book._id + '.svg';
+export const cover = (book) => '/covers/' + (book.coverId || book._id) + '.svg';
